@@ -324,6 +324,8 @@ def get_set50_chart(dates:list):
 
 
 
-
+if __name__ == "__main__":
+    res = main('SET50')
+    print(res)
 
 

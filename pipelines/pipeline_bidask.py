@@ -418,8 +418,8 @@ def get_existing_dates(symbol: str) -> list[str]:
 def validate_raw_data_update():
     logger = get_run_logger()
     today = pd.Timestamp.now().normalize()
-    df = query("select * from sm_stocks;")
-    set50_symbols = df[df['IndexName'].str.strip().str.contains('SET50') | df['MarketName'].str.strip().str.contains('SET50')]['SymbolName'].values
+    set50_symbols_df = pd.read_csv(ideatrade_dir / 'data' / 'index' / 'set50_list.csv')
+    set50_symbols = set50_symbols_df['SymbolName'].values
     contain_today_data = [validate_today_data_exists(symbol) for symbol in set50_symbols]
     if not any(contain_today_data):
         raise ValueError(f"Raw data not update for {set50_symbols}")

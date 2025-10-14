@@ -52,19 +52,48 @@ raw_tm_src = Path(RAW_TICKMATCH_SRC)
 
 os.makedirs(INDEX_DEST_DIR, exist_ok=True)
 
-os.makedirs(INDEX_DEST_DIR, exist_ok=True)
+CREDENTIAL_DIR = os.getenv("CREDENTIAL_DIR", str(project_dir / "credentials"))
 
     
 def get_stocks_df():
     stock_df = query("select * from sm_stocks;")
     return stock_df
 
+@task(retries=5, retry_delay_seconds=3)
+def update_set50_list():
+    import requests 
+    import json 
+
+    with open(f'{CREDENTIAL_DIR}/set_cookies.json') as f:
+        cookies = json.load(f)
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3',
+            "referer" : "https://www.set.or.th/en/market/index/set50"
+        }
+        
+    session = requests.Session()
+    session.cookies.update(cookies)
+    session.headers.update(headers)
+
+    url = "https://www.set.or.th/api/set/index/set50/composition?lang=th"
+    res = session.get(url)
+    res.raise_for_status()
+    s50_json = res.json()
+    compos = s50_json.get("composition").get("stockInfos")
+    compos_df = pd.DataFrame(compos)
+    compos_df['IndexName'] = "SET50"
+    compos_df = compos_df.rename(columns={'symbol':'SymbolName'})
+    compos_df.to_csv(f"{INDEX_DEST_DIR}/set50_list.csv", index=False)
 
 def get_index_symbols(index:str) -> list[str]:
-    stock_df = get_stocks_df()
-    index_symbols = stock_df.loc[
-        stock_df['IndexName'].str.strip().str.contains(index) | stock_df['MarketName'].str.strip().str.contains(index)
-        , 'SymbolName'].values    
+    if index == "SET50":
+        stock_df = pd.read_csv(f"{INDEX_DEST_DIR}/set50_list.csv")
+        index_symbols = stock_df['SymbolName'].values
+    else:
+        stock_df = get_stocks_df()
+        index_symbols = stock_df.loc[
+            stock_df['IndexName'].str.strip().str.contains(index) | stock_df['MarketName'].str.strip().str.contains(index)
+            , 'SymbolName'].values    
     return list(index_symbols)
 
 
@@ -105,7 +134,7 @@ def load_market_summary(validate_date:bool=True):
     sm_summary_df = query_market_summary()
     dates =  sm_summary_df['date'].dt.strftime("%Y-%m-%d").values.tolist()
     
-    sm_summary_df.to_csv(dest_dir / "s50_flow.csv")
+    sm_summary_df.to_csv(dest_dir / "SET50_flow.csv")
     
     yesterday = datetime.now() - timedelta(days=1)
     today = datetime.now()
@@ -402,6 +431,7 @@ def update_market_summary(validate_date: bool = False):
     
 @flow
 def index_daily_update_flow(validate_date:bool=True):
+    update_set50_list()
     load_market_summary(validate_date=validate_date)
     load_index_flow(validate_date=validate_date)
     update_market_summary(validate_date=validate_date)
